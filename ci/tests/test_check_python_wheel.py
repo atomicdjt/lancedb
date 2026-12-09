@@ -78,6 +78,25 @@ class CheckPythonWheelTest(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, "Requires-Python >=3.11"):
                         validate_wheel(wheel, profile, "win_amd64")
 
+    def test_rejects_noncanonical_python_requirement(self):
+        with tempfile.TemporaryDirectory() as directory:
+            for profile, tag in (
+                ("abi3", "cp311-abi3-win_amd64"),
+                ("cp315t", "cp315-cp315t-win_amd64"),
+            ):
+                for requirement in (
+                    ">=3.110",
+                    ">=3.11.1",
+                    ">=3.11,<3.12",
+                    ">=3.11 garbage",
+                    ">=3.11\nRequires-Python: >=3.11",
+                    ">=3.11\nRequires-Python: >=3.12",
+                ):
+                    with self.subTest(profile=profile, requirement=requirement):
+                        wheel = self.make_wheel(directory, tag, [tag], requirement)
+                        with self.assertRaisesRegex(ValueError, "Requires-Python >=3.11"):
+                            validate_wheel(wheel, profile, "win_amd64")
+
     def test_rejects_wrong_abi(self):
         with tempfile.TemporaryDirectory() as directory:
             tag = "cp315-abi3-win_amd64"

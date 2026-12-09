@@ -73,9 +73,7 @@ def validate_wheel(wheel_path: Path, profile: str, platform_fragment: str) -> No
                 raise ValueError(
                     f"wheel metadata names {distribution_name!r}, expected 'lancedb'"
                 )
-            if not (distribution_metadata.get("Requires-Python") or "").startswith(
-                ">=3.11"
-            ):
+            if distribution_metadata.get_all("Requires-Python", []) != [">=3.11"]:
                 raise ValueError(
                     "wheel metadata does not preserve Requires-Python >=3.11"
                 )
