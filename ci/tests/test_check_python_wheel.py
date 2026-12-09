@@ -13,14 +13,14 @@ validate_wheel = runpy.run_path(
 
 
 class CheckPythonWheelTest(unittest.TestCase):
-    def make_wheel(self, directory, tags, wheel_tags, requires_python=">=3.11"):
+    def make_wheel(self, directory, tags, wheel_tags, requires_python=(">=3.11",)):
         wheel = Path(directory) / f"lancedb-0.1.0-{tags}.whl"
         with ZipFile(wheel, "w") as archive:
             archive.writestr("lancedb/_lancedb.abi3.so", b"fixture")
             archive.writestr(
                 "lancedb-0.1.0.dist-info/METADATA",
                 "Metadata-Version: 2.4\nName: lancedb\nVersion: 0.1.0\n"
-                f"Requires-Python: {requires_python}\n",
+                + "".join(f"Requires-Python: {value}\n" for value in requires_python),
             )
             archive.writestr(
                 "lancedb-0.1.0.dist-info/WHEEL",
@@ -74,9 +74,31 @@ class CheckPythonWheelTest(unittest.TestCase):
                 ("cp315t", "cp315-cp315t-win_amd64"),
             ):
                 with self.subTest(profile=profile):
-                    wheel = self.make_wheel(directory, tag, [tag], ">=3.10")
+                    wheel = self.make_wheel(directory, tag, [tag], (">=3.10",))
                     with self.assertRaisesRegex(ValueError, "Requires-Python >=3.11"):
                         validate_wheel(wheel, profile, "win_amd64")
+
+    def test_rejects_invalid_python_requirement_metadata(self):
+        with tempfile.TemporaryDirectory() as directory:
+            for profile, tag in (
+                ("abi3", "cp311-abi3-win_amd64"),
+                ("cp315t", "cp315-cp315t-win_amd64"),
+            ):
+                for requirements in (
+                    (),
+                    (">=3.110",),
+                    (">=3.11.1",),
+                    (">=3.11,<3.15",),
+                    (">=3.11,!=3.11.*",),
+                    (">=3.11junk",),
+                    (">=3.11", ">=3.15"),
+                ):
+                    with self.subTest(profile=profile, requirements=requirements):
+                        wheel = self.make_wheel(directory, tag, [tag], requirements)
+                        with self.assertRaisesRegex(
+                            ValueError, "Requires-Python >=3.11"
+                        ):
+                            validate_wheel(wheel, profile, "win_amd64")
 
     def test_rejects_wrong_abi(self):
         with tempfile.TemporaryDirectory() as directory:
