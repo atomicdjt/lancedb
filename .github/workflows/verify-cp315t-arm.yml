@@ -1,0 +1,82 @@
+# Runtime check for the two published 0.43.0b9 cp315t wheels that no CI job has
+# executed. Builds nothing: installs the exact Fury wheel after checking its
+# SHA-256 against the index value, then runs the focused free-threaded tests
+# from the same tag. Standard GitHub-hosted runners only, read-only token, no
+# secrets. Triggers once, on push to its own dedicated branch.
+name: Verify cp315t wheels (ARM runtime)
+on:
+  push:
+    branches: [verify/cp315t-arm-0.43.0b9]
+permissions:
+  contents: read
+jobs:
+  verify:
+    name: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04-arm
+            wheel: lancedb-0.43.0b9-cp315-cp315t-manylinux_2_28_aarch64.whl
+            url: https://pypi.fury.io/lancedb/-/ver_21KhZL/lancedb-0.43.0b9-cp315-cp315t-manylinux_2_28_aarch64.whl
+            sha256: a84bbd6e5436752a3021f18a668e638b96372b7685864e2993032cf3face0388
+          - runner: macos-15
+            wheel: lancedb-0.43.0b9-cp315-cp315t-macosx_11_0_arm64.whl
+            url: https://pypi.fury.io/lancedb/-/ver_245aOi/lancedb-0.43.0b9-cp315-cp315t-macosx_11_0_arm64.whl
+            sha256: f5d90482f73b98f9cfe0377a62d567c421f57ae0ef15b3923b08439f424182c5
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - name: Fetch focused tests from v0.43.0-beta.9
+        uses: actions/checkout@v6
+        with:
+          repository: lancedb/lancedb
+          ref: 729231823bd15d6c6045e7692d77c1e8d2cc16a2
+          sparse-checkout: python/python/tests/test_free_threaded.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.15t"
+      - name: Download wheel and verify SHA-256
+        shell: bash
+        run: |
+          uname -a
+          curl -fsSL -o "$RUNNER_TEMP/${{ matrix.wheel }}" "${{ matrix.url }}"
+          cd "$RUNNER_TEMP"
+          echo "${{ matrix.sha256 }}  ${{ matrix.wheel }}" | shasum -a 256 -c -
+      - name: Install (no source builds)
+        shell: bash
+        run: |
+          python -m venv "$RUNNER_TEMP/ft"
+          "$RUNNER_TEMP/ft/bin/python" -m pip install --only-binary=:all: \
+            --extra-index-url https://pypi.fury.io/lance-format/ \
+            --extra-index-url https://pypi.fury.io/lancedb/ \
+            "$RUNNER_TEMP/${{ matrix.wheel }}" pytest pytest-asyncio
+          "$RUNNER_TEMP/ft/bin/python" -m pip show lancedb | head -3
+      - name: GIL state and module paths
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        run: |
+          ft/bin/python -I -c '
+          import sys, sysconfig
+          print("python:", sys.version.replace("\n", " "))
+          print("Py_GIL_DISABLED:", sysconfig.get_config_var("Py_GIL_DISABLED"))
+          before = sys._is_gil_enabled(); print("GIL before import:", before)
+          import lancedb, lancedb._lancedb as n
+          after = sys._is_gil_enabled(); print("GIL after import:", after)
+          print("lancedb", lancedb.__version__, lancedb.__file__); print("native", n.__file__)
+          assert sysconfig.get_config_var("Py_GIL_DISABLED") == 1 and not before and not after
+          assert lancedb.__version__ == "0.43.0b9"'
+      - name: Smoke test and focused free-threaded tests
+        shell: bash
+        run: |
+          cp python/python/tests/test_free_threaded.py "$RUNNER_TEMP/"
+          cd "$RUNNER_TEMP"
+          ft/bin/python -I -c '
+          import sys, tempfile, lancedb
+          db = lancedb.connect(tempfile.mkdtemp())
+          t = db.create_table("t", [{"vector": [1.0, 2.0], "id": 1}, {"vector": [3.0, 4.0], "id": 2}])
+          assert t.search([1.0, 2.0]).limit(1).to_list()[0]["id"] == 1
+          assert not sys._is_gil_enabled(); print("smoke OK")'
+          env -u PYTHON_GIL ft/bin/python -m pytest -v -p no:cacheprovider test_free_threaded.py
