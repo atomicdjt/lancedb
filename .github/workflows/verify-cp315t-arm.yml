@@ -53,7 +53,7 @@ jobs:
             --extra-index-url https://pypi.fury.io/lance-format/ \
             --extra-index-url https://pypi.fury.io/lancedb/ \
             "$RUNNER_TEMP/${{ matrix.wheel }}" pytest pytest-asyncio
-          "$RUNNER_TEMP/ft/bin/python" -m pip show lancedb | head -3
+          "$RUNNER_TEMP/ft/bin/python" -m pip show lancedb
       - name: GIL state and module paths
         shell: bash
         working-directory: ${{ runner.temp }}
