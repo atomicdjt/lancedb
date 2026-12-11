@@ -15,12 +15,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # macOS-only. Linux aarch64 (ubuntu-24.04-arm, wheel sha256
+        # a84bbd6e5436752a3021f18a668e638b96372b7685864e2993032cf3face0388)
+        # already passed in run 48761532012, job 149902430074.
         include:
-          - runner: ubuntu-24.04-arm
-            wheel: lancedb-0.43.0b9-cp315-cp315t-manylinux_2_28_aarch64.whl
-            url: https://pypi.fury.io/lancedb/-/ver_21KhZL/lancedb-0.43.0b9-cp315-cp315t-manylinux_2_28_aarch64.whl
-            sha256: a84bbd6e5436752a3021f18a668e638b96372b7685864e2993032cf3face0388
-          - runner: macos-15
+          - runner: macos-26
             wheel: lancedb-0.43.0b9-cp315-cp315t-macosx_11_0_arm64.whl
             url: https://pypi.fury.io/lancedb/-/ver_245aOi/lancedb-0.43.0b9-cp315-cp315t-macosx_11_0_arm64.whl
             sha256: f5d90482f73b98f9cfe0377a62d567c421f57ae0ef15b3923b08439f424182c5
